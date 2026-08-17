@@ -1,0 +1,5 @@
+include/accel/scopy-accel_export.h
+include/accel/scopy-accel_config.h
+
+# Instructor solutions. Never committed - see CMakeLists.txt.
+src/solutions/

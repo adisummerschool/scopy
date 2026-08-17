@@ -1,0 +1,9 @@
+{
+    "id": "summerpractice",
+    "title": "Summer Practice",
+    "description": "Teaching package: AD5592R + analog accelerometer viewer",
+    "author": "Analog Devices Inc.",
+    "license": "LGPL",
+    "category": ["iio", "plugin"],
+    "ref_branch": "main"
+}

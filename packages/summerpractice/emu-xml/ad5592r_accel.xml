@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE context [
+<!ELEMENT context (device | context-attribute)*>
+<!ELEMENT context-attribute EMPTY>
+<!ELEMENT device (channel | attribute | debug-attribute | buffer-attribute)*>
+<!ELEMENT channel (scan-element?, attribute*)>
+<!ELEMENT attribute EMPTY>
+<!ELEMENT scan-element EMPTY>
+<!ELEMENT debug-attribute EMPTY>
+<!ELEMENT buffer-attribute EMPTY>
+<!ATTLIST context name CDATA #REQUIRED description CDATA #IMPLIED>
+<!ATTLIST context-attribute name CDATA #REQUIRED value CDATA #REQUIRED>
+<!ATTLIST device id CDATA #REQUIRED name CDATA #IMPLIED>
+<!ATTLIST channel id CDATA #REQUIRED type (input|output) #REQUIRED name CDATA #IMPLIED>
+<!ATTLIST scan-element index CDATA #REQUIRED format CDATA #REQUIRED scale CDATA #IMPLIED>
+<!ATTLIST attribute name CDATA #REQUIRED filename CDATA #IMPLIED value CDATA #IMPLIED>
+<!ATTLIST debug-attribute name CDATA #REQUIRED value CDATA #IMPLIED>
+<!ATTLIST buffer-attribute name CDATA #REQUIRED value CDATA #IMPLIED>]>
+<!--
+	AD5592R + analog accelerometer, emulated.
+
+	This context is what the summer-practice plugin talks to when you press
+	"Enable" in Scopy's emulator page. It exists so the IIO exercises can be
+	written and debugged before anyone touches real hardware.
+
+	What it models.
+	One device, six single-ended input voltage channels, wired as three
+	differential pairs:
+
+		voltage0 / voltage1   ->  X+ / X-
+		voltage2 / voltage3   ->  Y+ / Y-
+		voltage4 / voltage5   ->  Z+ / Z-
+
+	which is exactly the mapping in AXIS_CHANNELS in accelsample.h.
+
+	Two things differ from the stock kernel driver, on purpose:
+
+	  1. Every channel carries a <scan-element>, so the device is buffer
+	     capable. The stock ad5592r-base.c registers INDIO_DIRECT_MODE and
+	     never assigns scan_index, so on real stock hardware
+	     iio_device_create_buffer() cannot work at all - task 4 would be
+	     untestable. The custom driver variant the students are getting does
+	     have a buffer, and this XML models that variant.
+
+	  2. There is a sampling_frequency attribute. Handy for the stretch task
+	     that reads the rate off the device instead of the settings menu.
+
+	The scan format, le:u12/16>>0, matches the driver's scan_type: unsigned,
+	12 real bits inside 16 storage bits, no shift. It is deliberately not a
+	plain 16-bit integer - the point of iio_channel_convert() is that the code
+	keeps working when the format changes, and a student who dereferences the
+	buffer pointer directly will get away with it here but not on hardware
+	with a different format.
+
+	Note there is no "scale" attribute on the channels, matching the custom
+	channel spec (info_mask_separate = BIT(IIO_CHAN_INFO_RAW) only). Volts per
+	LSB has to come from the Calibration section of the settings menu.
+
+	The static "raw" values below are the board held at pitch +30 deg,
+	roll -15 deg. Attribute mode against the emulator therefore shows a fixed
+	tilt - which is useful: a correct task 2 + task 3 lands the 3D board at
+	that exact attitude, and a sign error is immediately visible. Motion comes
+	from buffer mode, which streams accel_data.bin.
+-->
+<context name="network" description="AD5592R analog accelerometer (summer practice emulation)" >
+	<context-attribute name="uri" value="ip:127.0.0.1" />
+	<context-attribute name="local,kernel" value="6.1.0-summer-practice" />
+	<device id="iio:device0" name="ad5592r" >
+		<channel id="voltage0" type="input" name="accel_x_p" >
+			<scan-element index="0" format="le:u12/16&gt;&gt;0" />
+			<attribute name="raw" filename="in_voltage0_raw" value="1925" />
+			<attribute name="en" filename="in_voltage_en" value="1" />
+		</channel>
+		<channel id="voltage1" type="input" name="accel_x_n" >
+			<scan-element index="1" format="le:u12/16&gt;&gt;0" />
+			<attribute name="raw" filename="in_voltage1_raw" value="2171" />
+			<attribute name="en" filename="in_voltage_en" value="1" />
+		</channel>
+		<channel id="voltage2" type="input" name="accel_y_p" >
+			<scan-element index="2" format="le:u12/16&gt;&gt;0" />
+			<attribute name="raw" filename="in_voltage2_raw" value="1993" />
+			<attribute name="en" filename="in_voltage_en" value="1" />
+		</channel>
+		<channel id="voltage3" type="input" name="accel_y_n" >
+			<scan-element index="3" format="le:u12/16&gt;&gt;0" />
+			<attribute name="raw" filename="in_voltage3_raw" value="2103" />
+			<attribute name="en" filename="in_voltage_en" value="1" />
+		</channel>
+		<channel id="voltage4" type="input" name="accel_z_p" >
+			<scan-element index="4" format="le:u12/16&gt;&gt;0" />
+			<attribute name="raw" filename="in_voltage4_raw" value="2254" />
+			<attribute name="en" filename="in_voltage_en" value="1" />
+		</channel>
+		<channel id="voltage5" type="input" name="accel_z_n" >
+			<scan-element index="5" format="le:u12/16&gt;&gt;0" />
+			<attribute name="raw" filename="in_voltage5_raw" value="1842" />
+			<attribute name="en" filename="in_voltage_en" value="1" />
+		</channel>
+		<attribute name="sampling_frequency" value="200" />
+		<attribute name="sampling_frequency_available" value="50 100 200 500 1000" />
+	</device>
+</context>

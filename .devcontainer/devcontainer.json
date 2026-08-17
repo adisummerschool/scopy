@@ -1,0 +1,79 @@
+{
+	"name": "Scopy Dev",
+	"build": {
+		"dockerfile": "Dockerfile"
+	},
+
+	// Host networking. iio-emu listens on 127.0.0.1:30431 and Scopy connects to
+	// "ip:127.0.0.1", so the emulator and the application have to agree on what
+	// loopback means - which they only do if the container shares the host's
+	// network namespace. It also means a board reachable over the network from
+	// the laptop is reachable from in here with no extra plumbing.
+	"runArgs": ["--net=host"],
+
+	// Let the container's user talk to the laptop's X server. This runs on the
+	// host before the container starts, and authorises by uid rather than
+	// opening the server to every local process. It is a no-op where xhost is
+	// absent or access control is already off, which covers WSLg.
+	"initializeCommand": "xhost +SI:localuser:$(id -un) >/dev/null 2>&1 || true",
+
+	// Qt refuses to start without a runtime dir it owns; create it as the
+	// container user rather than baking an owner into the image.
+	"postStartCommand": "mkdir -p /tmp/xdg-runtime && chmod 700 /tmp/xdg-runtime",
+
+	"mounts": [
+		"source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind"
+	],
+
+	"containerEnv": {
+		"CMAKE_PREFIX_PATH": "/opt/Qt/5.15.2/gcc_64",
+		"QT_DIR": "/opt/Qt/5.15.2/gcc_64",
+
+		// Draw on the laptop's own X server through the socket mounted above.
+		// xcb rather than wayland deliberately: it is one code path on native
+		// Linux and on WSLg, where /tmp/.X11-unix is also what WSLg exposes.
+		"DISPLAY": "${localEnv:DISPLAY}",
+		"QT_QPA_PLATFORM": "xcb",
+		"XDG_RUNTIME_DIR": "/tmp/xdg-runtime",
+
+		// No GPU is handed to the container, so Mesa's hardware driver cannot
+		// open a DRM device. Ask for llvmpipe up front instead of letting it
+		// fail over with a page of errors; nothing in this exercise draws with
+		// OpenGL - even the 3D view is QPainter.
+		"LIBGL_ALWAYS_SOFTWARE": "1"
+	},
+
+	"containerUser": "runner",
+	"remoteUser": "runner",
+	"updateRemoteUserUID": true,
+
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"ms-vscode.cpptools",
+				"ms-vscode.cmake-tools",
+				"twxs.cmake",
+				"ms-vscode.cpptools-extension-pack"
+			],
+			"settings": {
+				// Same arguments as the command line in STUDENT.md, so the
+				// CMake Tools buttons and a manual "cmake -S . -B build"
+				// produce the same build directory rather than two.
+				"cmake.configureArgs": [
+					"-DCMAKE_PREFIX_PATH=/opt/Qt/5.15.2/gcc_64",
+					"-DDISABLE_ALL_PACKAGES=ON",
+					"-DENABLE_PACKAGE_SUMMERPRACTICE=ON"
+				],
+				"cmake.buildDirectory": "${workspaceFolder}/build",
+				"cmake.generator": "Unix Makefiles",
+				// Scopy resolves its stylesheets and translations against the
+				// working directory ("./style"), so it has to be started from
+				// the build directory - including under the debugger.
+				"cmake.debugConfig": {
+					"cwd": "${workspaceFolder}/build"
+				},
+				"C_Cpp.default.compileCommands": "${workspaceFolder}/build/compile_commands.json"
+			}
+		}
+	}
+}

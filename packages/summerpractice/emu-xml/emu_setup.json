@@ -1,0 +1,9 @@
+[
+	{
+		"device": "ad5592r-accel",
+		"xml_path": "ad5592r_accel.xml",
+		"rx_tx_device": "iio:device0",
+		"rx_tx_bin_path": "accel_data.bin",
+		"uri": "ip:127.0.0.1"
+	}
+]

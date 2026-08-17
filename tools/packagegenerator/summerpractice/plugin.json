@@ -1,0 +1,40 @@
+{
+    "baseplugin": false,
+    "plugin_name": "accel",
+    "plugin_display_name": "Accelerometer",
+    "plugin_description": "AD5592R analog accelerometer viewer",
+    "class_name": "AccelPlugin",
+    "namespace": "scopy::accel",
+    "device_category": "iio",
+    "tools": [
+        {
+            "id": "accelviewer",
+            "tool_name": "Accel Viewer",
+            "file_name": "acceltool",
+            "class_name": "AccelTool",
+            "namespace": "scopy::accel"
+        }
+    ],
+    "cmakelists": {
+        "cmake_min_required": 3.9,
+        "cxx_standard": 17,
+        "enable_testing": "ON"
+    },
+    "style": {
+        "qss": false,
+        "json": false
+    },
+    "test": {
+        "cmakelists": true,
+        "cmake_min_required": 3.5,
+        "tst_pluginloader": true
+    },
+    "resources": {
+        "resources_qrc": true
+    },
+    "doc": false,
+    "pdk": {
+        "deps_path": "",
+        "project_path": ""
+    }
+}
