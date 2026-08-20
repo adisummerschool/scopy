@@ -68,7 +68,25 @@ bool AttributeReader::acquire()
  *
  * Return true only if all six were found. See STUDENT.md, task 1.
  */
-bool AttributeReader::findChannels() { return false; }
+bool AttributeReader::findChannels()
+{
+	if(!m_dev)
+		return false;
+		
+	m_chan[0] = iio_device_find_channel(m_dev, "voltage0", false);
+	m_chan[1] = iio_device_find_channel(m_dev, "voltage1", false);
+	m_chan[2] = iio_device_find_channel(m_dev, "voltage2", false);
+	m_chan[3] = iio_device_find_channel(m_dev, "voltage3", false);
+	m_chan[4] = iio_device_find_channel(m_dev, "voltage4", false);
+	m_chan[5] = iio_device_find_channel(m_dev, "voltage5", false);
+	
+	for(int i = 0; i < 6; i++){
+		if(!m_chan[i]){
+			return false;
+		}
+	}
+	return true;
+}
 
 /*
  * TASK 2 - read the current ADC code of all six channels into out.code[0..5].
@@ -81,7 +99,15 @@ bool AttributeReader::findChannels() { return false; }
 bool AttributeReader::readCodes(RawReading &out)
 {
 	Q_UNUSED(out)
-	return false;
+
+	for(int i = 0; i < 6; i++){
+		long long data = 0;
+		int ret = iio_channel_attr_read_longlong(m_chan[i], "raw", &data);
+		if(ret < 0)
+			return false;
+		out.code[i] = (quint16)data;
+	}
+	return true;
 }
 
 #include "moc_attributereader.cpp"

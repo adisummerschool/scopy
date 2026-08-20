@@ -197,7 +197,8 @@ void BufferReader::applyBufferTimeout()
 	if(ret < 0) {
 		qWarning(CAT_ACCEL_READER) << "could not set context timeout to" << timeoutMs << "ms, ret" << ret;
 	} else {
-		qInfo(CAT_ACCEL_READER) << "context timeout" << timeoutMs << "ms for a" << qRound(blockMs) << "ms block";
+		qInfo(CAT_ACCEL_READER) << "context timeout" << timeoutMs << "ms for a" << qRound(blockMs)
+					<< "ms block";
 	}
 }
 
@@ -213,7 +214,30 @@ void BufferReader::applyBufferTimeout()
  * Take m_bufferMutex while you assign m_buffer, and set m_openedBufferSize.
  * See STUDENT.md, task 4.
  */
-bool BufferReader::openBuffer() { return false; }
+bool BufferReader::openBuffer()
+{
+
+	if(!m_dev)
+		return false;
+
+	const char *channels_name[6] = {"voltage0", "voltage1", "voltage2", "voltage3", "voltage4", "voltage5"};
+	for(int i = 0; i < 6; i++) {
+		m_chan[i] = iio_device_find_channel(m_dev, channels_name[i], false);
+		if(!m_chan[i])
+			return false;
+
+		iio_channel_enable(m_chan[i]);
+	}
+
+	m_bufferMutex.lock();
+	m_buffer = iio_device_create_buffer(m_dev, bufferSize(), false);
+	m_openedBufferSize = bufferSize();
+	m_bufferMutex.unlock();
+
+	if(!m_buffer)
+		return false;
+	return true;
+}
 
 /*
  * TASK 5 - refill the buffer and convert it into a block of samples.
@@ -229,8 +253,59 @@ bool BufferReader::openBuffer() { return false; }
  */
 bool BufferReader::readBlock(AccelBlock &out)
 {
-	Q_UNUSED(out)
-	return false;
+	// Q_UNUSED(out)
+	size_t ret = iio_buffer_refill(m_buffer);
+	if (ret < 0)
+	{
+		printf("failed to refill buffer %d\n", -ret);
+		return false;
+	}
+	void *start = iio_buffer_start(m_buffer);
+	if (!start)
+	{
+		printf("buffer allocation failed\n");
+		return false;
+	}
+	uint16_t val_data_axis[6][110];
+	memset(val_data_axis, 0, sizeof(val_data_axis));
+	for (int i = 0; i < 6; i++)
+	{
+		struct iio_channel *chn = iio_device_get_channel(m_dev, i);
+		if (!chn)
+		{
+			printf("failed to get channel\n");
+			return false;
+		}
+		int k = 0;
+		for (void *ptr = iio_buffer_first(m_buffer, chn); ptr < iio_buffer_end(m_buffer); ptr += iio_buffer_step(m_buffer))
+		{
+			quint16 val_data = 0;
+			if (!ptr)
+			{
+				printf("failed to get data from buffer\n");
+				return false;
+			}
+			iio_channel_convert(chn, &val_data, ptr);
+			val_data_axis[i][k++] = val_data;
+		}
+	}
+
+	for(int i = 0; i < bufferSize(); i++){
+		RawReading val;
+		val.code[0] = val_data_axis[0][i];
+		val.code[1] = val_data_axis[1][i];
+		val.code[2] = val_data_axis[2][i];
+		val.code[3] = val_data_axis[3][i];
+		val.code[4] = val_data_axis[4][i];
+		val.code[5] = val_data_axis[5][i];
+
+		AccelCalibration cal;
+
+		AccelSample data = rawToSample(val, cal);
+
+		out.append(data);
+	}
+	return true;
 }
 
 #include "moc_bufferreader.cpp"
