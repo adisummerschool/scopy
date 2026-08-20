@@ -213,7 +213,28 @@ void BufferReader::applyBufferTimeout()
  * Take m_bufferMutex while you assign m_buffer, and set m_openedBufferSize.
  * See STUDENT.md, task 4.
  */
-bool BufferReader::openBuffer() { return false; }
+bool BufferReader::openBuffer() {
+	const char *names[] = {"voltage0", "voltage1", "voltage2", "voltage3", "voltage4", "voltage5"};
+
+	for (int i = 0; i < 6; i++) {
+		m_chan[i] = iio_device_find_channel(m_dev, names[i], false);
+		if (m_chan[i] == NULL) {
+			return false;
+		}
+		iio_channel_enable(m_chan[i]);
+	}
+
+	struct iio_buffer *buf = iio_device_create_buffer(m_dev, bufferSize(), false);
+	if (buf == NULL) {
+		return false;
+	}
+	m_bufferMutex.lock();
+	m_buffer = buf;
+	m_openedBufferSize = bufferSize();
+	m_bufferMutex.unlock();
+
+	return true;
+}
 
 /*
  * TASK 5 - refill the buffer and convert it into a block of samples.
@@ -229,8 +250,43 @@ bool BufferReader::openBuffer() { return false; }
  */
 bool BufferReader::readBlock(AccelBlock &out)
 {
-	Q_UNUSED(out)
-	return false;
+	ssize_t ret = iio_buffer_refill(m_buffer);
+	if (ret < 0) {
+		return false;
+	}
+
+	QVector<quint16> codes[CHANNEL_COUNT];
+	ptrdiff_t step = iio_buffer_step(m_buffer);
+	void const *end = iio_buffer_end(m_buffer);
+
+	for (int ch = 0; ch < CHANNEL_COUNT; ch++) {
+		codes[ch].reserve(m_openedBufferSize);
+		for (void *p = iio_buffer_first(m_buffer, m_chan[ch]); p < end; p = static_cast<char *>(p) + step) {
+			quint16 val = 0;
+			iio_channel_convert(m_chan[ch], &val, p);
+			codes[ch].append(val);
+		}
+	}
+
+	int samples = codes[0].size();
+	for (int ch = 1; ch < CHANNEL_COUNT; ch++) {
+		samples = qMin(samples, codes[ch].size());
+	}
+	if (samples <= 0) {
+		return false;
+	}
+
+	out.clear();
+	out.reserve(samples);
+	for(int s = 0; s < samples; s++) {
+		RawReading raw;
+		for(int i = 0; i < CHANNEL_COUNT; i++) {
+			raw.code[i] = codes[i].at(s);
+		}
+		out.append(rawToSample(raw, calibration()));
+	}
+
+	return true;
 }
 
 #include "moc_bufferreader.cpp"
