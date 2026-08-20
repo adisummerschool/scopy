@@ -78,7 +78,6 @@ int scoreAccelDevice(struct iio_device *dev)
 			return 0;
 		}
 	}
-
 	/* A stock AD5592R - six channels, no scan elements - lands here. */
 	int score = 1;
 

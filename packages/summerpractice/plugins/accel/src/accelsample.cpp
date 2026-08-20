@@ -32,10 +32,19 @@ using namespace scopy::accel;
  */
 AccelSample scopy::accel::rawToSample(const RawReading &raw, const AccelCalibration &cal)
 {
-	Q_UNUSED(raw)
-	Q_UNUSED(cal)
-
 	AccelSample sample;
+	double voltage[3] = {0.0, 0.0, 0.0};
+	for (int i = 0; i < 3; i++) {
+		if (AXIS_IS_DIFFERENTIAL) {
+			voltage[i] = (raw.code[AXIS_CHANNELS[i].plus] - raw.code[AXIS_CHANNELS[i].minus]) * cal.lsbVolts;
+		} else {
+			voltage[i] = raw.code[AXIS_CHANNELS[i].plus] * cal.lsbVolts;
+		}
+		voltage[i] = (voltage[i] - cal.zeroGVolts) * cal.sensitivity * 2.5;
+	}
+	sample.x = voltage[0];
+	sample.y = voltage[1];
+	sample.z = voltage[2];
 	return sample;
 }
 
@@ -45,10 +54,12 @@ AccelSample scopy::accel::rawToSample(const RawReading &raw, const AccelCalibrat
  * Two atan2 calls, converted to degrees. AccelTilt is in degrees; qRadiansToDegrees()
  * from <QtMath> converts. See STUDENT.md, task 6.
  */
-AccelTilt scopy::accel::computeTilt(const AccelSample &sample)
-{
-	Q_UNUSED(sample)
-
+AccelTilt scopy::accel::computeTilt(const AccelSample &sample) {
 	AccelTilt tilt;
+	double x_deg = sample.x;
+	double y_deg = sample.y;
+	double z_deg = sample.z;
+	tilt.pitch = atan2(x_deg, sqrt(y_deg * y_deg + z_deg * z_deg)) * 180 / M_PI;
+	tilt.roll = atan2(y_deg, z_deg) * 180 / M_PI;
 	return tilt;
 }
