@@ -30,13 +30,28 @@ using namespace scopy::accel;
  *
  * Watch out: raw.code is unsigned. See STUDENT.md, task 3.
  */
-AccelSample scopy::accel::rawToSample(const RawReading &raw, const AccelCalibration &cal)
+ AccelSample scopy::accel::rawToSample(const RawReading &raw, const AccelCalibration &cal)
 {
-	Q_UNUSED(raw)
-	Q_UNUSED(cal)
+    AccelSample sample;
+    double voltage[3] = {0.0, 0.0, 0.0};
 
-	AccelSample sample;
-	return sample;
+for (int i = 0; i < 3; ++i) {
+    if (AXIS_IS_DIFFERENTIAL) {
+        voltage[i] =
+            static_cast<double>(raw.code[AXIS_CHANNELS[i].plus]) -
+            static_cast<double>(raw.code[AXIS_CHANNELS[i].minus]);
+    } else {
+        voltage[i] = static_cast<double>(raw.code[AXIS_CHANNELS[i].plus]);
+    }
+    voltage[i] *= cal.lsbVolts;
+    voltage[i] -= cal.zeroGVolts;
+    voltage[i] *= (2.5 * cal.sensitivity);
+}
+
+    sample.x = voltage[0];
+    sample.y = voltage[1];
+    sample.z = voltage[2];
+    return sample;
 }
 
 /*
@@ -47,8 +62,11 @@ AccelSample scopy::accel::rawToSample(const RawReading &raw, const AccelCalibrat
  */
 AccelTilt scopy::accel::computeTilt(const AccelSample &sample)
 {
-	Q_UNUSED(sample)
+        
+        AccelTilt tilt;
 
-	AccelTilt tilt;
-	return tilt;
+        tilt.pitch = atan2(-sample.x, sqrt(sample.y*sample.y + sample.z*sample.z)) * 180 / M_PI;
+        tilt.roll = atan2(sample.y, sample.z) * 180 / M_PI;
+
+        return tilt;
 }
