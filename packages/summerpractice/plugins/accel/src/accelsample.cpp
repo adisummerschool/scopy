@@ -32,10 +32,24 @@ using namespace scopy::accel;
  */
 AccelSample scopy::accel::rawToSample(const RawReading &raw, const AccelCalibration &cal)
 {
-	Q_UNUSED(raw)
-	Q_UNUSED(cal)
-
 	AccelSample sample;
+	double voltage[3] = {0.0, 0.0, 0.0};
+	for(int i = 0; i < 3; i++){
+	    double minus = (double)raw.code[AXIS_CHANNELS[i].minus] * cal.lsbVolts;
+		double plus = (double)raw.code[AXIS_CHANNELS[i].plus] * cal.lsbVolts;
+
+		if(AXIS_IS_DIFFERENTIAL) {
+			voltage[i] = plus - minus;
+		} else {
+			voltage[i] = plus;
+		}
+
+		voltage[i] -= cal.zeroGVolts;
+		voltage[i] *= cal.sensitivity*2.5;
+	}
+	sample.x = voltage[0];
+	sample.y = voltage[1];
+	sample.z = voltage[2];
 	return sample;
 }
 
@@ -47,8 +61,10 @@ AccelSample scopy::accel::rawToSample(const RawReading &raw, const AccelCalibrat
  */
 AccelTilt scopy::accel::computeTilt(const AccelSample &sample)
 {
-	Q_UNUSED(sample)
-
 	AccelTilt tilt;
+
+	tilt.pitch = atan2(-sample.x, sqrt(sample.y*sample.y + sample.z*sample.z)) * 180 / M_PI;
+	tilt.roll = atan2(sample.y, sample.z) * 180 / M_PI;
+
 	return tilt;
 }
