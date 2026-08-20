@@ -213,7 +213,35 @@ void BufferReader::applyBufferTimeout()
  * Take m_bufferMutex while you assign m_buffer, and set m_openedBufferSize.
  * See STUDENT.md, task 4.
  */
-bool BufferReader::openBuffer() { return false; }
+bool BufferReader::openBuffer() { 
+	const char *channel_names[6] = {
+		"voltage0", "voltage1", 
+		"voltage2", "voltage3", 
+		"voltage4", "voltage5"
+	};
+
+	for(int i = 0; i < 6; i++) {
+		m_chan[i] = iio_device_find_channel(m_dev, channel_names[i], false);
+		if(!m_chan[i]) {
+			printf("Could not find channel %s\n", channel_names[i]);
+			return false;
+		}
+
+		iio_channel_enable(m_chan[i]);
+	}
+
+	m_bufferMutex.lock();
+	m_buffer = iio_device_create_buffer(m_dev, bufferSize(), false);
+	if(!m_buffer) {
+		printf("Failed to create buffer\n");
+		return false;
+	}
+	m_bufferMutex.unlock();
+
+	m_openedBufferSize = bufferSize();
+
+	return true;
+}
 
 /*
  * TASK 5 - refill the buffer and convert it into a block of samples.
@@ -229,8 +257,48 @@ bool BufferReader::openBuffer() { return false; }
  */
 bool BufferReader::readBlock(AccelBlock &out)
 {
-	Q_UNUSED(out)
-	return false;
+	ssize_t t = iio_buffer_refill(m_buffer);
+	if(t < 0) {
+		char err_buf[256];
+        iio_strerror(-(int)t, err_buf, sizeof(err_buf));
+        printf("Failed to refill the buffer: %s\n", err_buf);
+
+		return false;
+	}
+
+	QVector<quint16> codes[CHANNEL_COUNT];
+
+	for (int i = 0; i < CHANNEL_COUNT; i++) {
+        ptrdiff_t step = iio_buffer_step(m_buffer);
+        void *ptr = iio_buffer_first(m_buffer, m_chan[i]);
+        void *end = iio_buffer_end(m_buffer);
+
+        while (ptr < end) {
+            quint16 val;
+            iio_channel_convert(m_chan[i], &val, ptr);
+            codes[i].append(val);
+            ptr = (char *)ptr + step;
+        }
+    }
+
+	int sampleCount = codes[0].size();
+    for (int i = 1; i < CHANNEL_COUNT; i++) {
+        if (codes[i].size() < sampleCount) {
+            sampleCount = codes[i].size();
+        }
+    }
+
+	AccelCalibration cal; 
+    
+    for (int i = 0; i < sampleCount; i++) {
+        RawReading raw;
+        for (int ch = 0; ch < CHANNEL_COUNT; ch++) {
+            raw.code[ch] = codes[ch][i];
+        }
+        
+        out.append(rawToSample(raw, cal));
+    }
+	return true;
 }
 
 #include "moc_bufferreader.cpp"
