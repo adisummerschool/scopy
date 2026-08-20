@@ -14,7 +14,7 @@ The plugin can get its numbers three ways, and each way is one class you can rea
 top to bottom:
 
 ```
-                                                       ┌──────────────────┐
+                                                        ┌──────────────────┐
     AccelReader                            newestSample │ 3D orientation   │
     ├── DemoReader                        ────────────► └──────────────────┘
     ├── AttributeReader   samplesReady   ╱

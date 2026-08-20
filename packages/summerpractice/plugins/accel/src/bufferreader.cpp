@@ -213,8 +213,23 @@ void BufferReader::applyBufferTimeout()
  * Take m_bufferMutex while you assign m_buffer, and set m_openedBufferSize.
  * See STUDENT.md, task 4.
  */
-bool BufferReader::openBuffer() { return false; }
+	bool BufferReader::openBuffer() {
+	const char *channels_name[6] = { "voltage0", "voltage1", "voltage2", "voltage3", "voltage4", "voltage5" };
+	for (int i = 0; i < 6; i++) {
+	m_chan[i] = iio_device_find_channel(m_dev, channels_name[i], false);
+	if (!m_chan[i]) return false;
 
+	iio_channel_enable(m_chan[i]);
+	}
+	m_bufferMutex.lock();
+	m_buffer = iio_device_create_buffer(m_dev, bufferSize(), false);
+	m_openedBufferSize = bufferSize();
+	m_bufferMutex.unlock();
+	if (!m_buffer) {
+	return false;
+	}
+	return true;
+}
 /*
  * TASK 5 - refill the buffer and convert it into a block of samples.
  *
@@ -229,8 +244,59 @@ bool BufferReader::openBuffer() { return false; }
  */
 bool BufferReader::readBlock(AccelBlock &out)
 {
-	Q_UNUSED(out)
-	return false;
+    if (!m_buffer) {
+        return false;
+    }
+
+    // 1. Umplem buffer-ul
+    ssize_t ret = iio_buffer_refill(m_buffer);
+    if (ret < 0) {
+        // În caz de eroare, printăm motivul (pentru debugging) și ne oprim
+        char errMsg[256];
+        iio_strerror(-ret, errMsg, sizeof(errMsg));
+        qWarning() << "Buffer refill failed:" << errMsg;
+        return false;
+    }
+
+    // 2. Parcurgem eșantioanele pentru fiecare canal separat
+    QVector<quint16> codes[6];
+    int minSamples = -1; // Folosit pentru a găsi cel mai scurt canal (ca siguranță)
+
+    for (int c = 0; c < 6; ++c) {
+        void *ptr = iio_buffer_first(m_buffer, m_chan[c]);
+        void *end = iio_buffer_end(m_buffer);
+        ptrdiff_t step = iio_buffer_step(m_buffer);
+
+        int count = 0;
+        // Parcurgem memoria direct de la pointer, făcând salturi de dimensiunea 'step'
+        for (void *p = ptr; p < end; p = static_cast<char*>(p) + step) {
+            quint16 val;
+            // iio_channel_convert se asigură că endianness-ul și pinii corespund formatului PC-ului tău
+            iio_channel_convert(m_chan[c], &val, p);
+            codes[c].append(val);
+            count++;
+        }
+        
+        // Păstrăm numărul minim de elemente găsit
+        if (minSamples == -1 || count < minSamples) {
+            minSamples = count;
+        }
+    }
+
+    // 3. Asamblăm datele brute într-un AccelSample
+    for (int i = 0; i < minSamples; ++i) {
+        RawReading raw;
+        for (int c = 0; c < 6; ++c) {
+            raw.code[c] = codes[c][i];
+        }
+        
+        // Transformăm codurile brute în valoare "g" (folosind funcția de la Task 3)
+        // Presupunem că variabila clasei pentru calibrare se numește m_cal
+        AccelSample sample = rawToSample(raw, calibration());
+        out.append(sample);
+    }
+
+    return true;
 }
 
 #include "moc_bufferreader.cpp"
